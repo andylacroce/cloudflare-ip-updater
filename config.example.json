@@ -1,0 +1,16 @@
+{
+  "ZoneName": "example.com",
+  "ApiToken": "",
+  "RecordNames": [
+    "example.com",
+    "www.example.com"
+  ],
+  "IpCheckUrl": "https://api.ipify.org?format=json",
+  "StatePath": "state\\state.json",
+  "LogPath": "logs\\updater.log",
+  "RestartIis": true,
+  "IisRestartTimeoutSeconds": 30,
+  "IisServices": [
+    "W3SVC"
+  ]
+}

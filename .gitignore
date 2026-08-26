@@ -1,0 +1,7 @@
+config.json
+*.local.json
+*.secret.json
+logs/
+state/
+*.log
+state.json
