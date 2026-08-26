@@ -48,6 +48,23 @@ function Invoke-CloudflareApi {
     Invoke-RestMethod @request
 }
 
+function Send-Notification {
+    param(
+        [string]$Subject,
+        [string]$Body
+    )
+
+    if ($null -eq $script:Config -or -not [bool]$script:Config.EmailNotifications) { return }
+    $password = [string]$script:Config.SmtpPassword
+    if ([string]::IsNullOrWhiteSpace($password)) { $password = $env:CF_UPDATER_SMTP_PASSWORD }
+    if ([string]::IsNullOrWhiteSpace($password)) { throw 'EmailNotifications is enabled but no SmtpPassword or CF_UPDATER_SMTP_PASSWORD is configured.' }
+
+    $securePassword = ConvertTo-SecureString $password -AsPlainText -Force
+    $credential = New-Object System.Management.Automation.PSCredential ([string]$script:Config.SmtpUsername, $securePassword)
+    Send-MailMessage -SmtpServer ([string]$script:Config.SmtpServer) -Port ([int]$script:Config.SmtpPort) -UseSsl -Credential $credential -From ([string]$script:Config.EmailFrom) -To ([string]$script:Config.EmailTo) -Subject $Subject -Body $Body -ErrorAction Stop
+    Write-Log "Email notification sent: $Subject"
+}
+
 function Restart-IisServiceAndVerify {
     param([string]$ServiceName)
 
@@ -66,7 +83,9 @@ function Restart-IisServiceAndVerify {
 }
 
 trap {
-    try { Write-Log "ERROR: $($_.Exception.Message)" } catch { }
+    $errorMessage = $_.Exception.Message
+    try { Write-Log "ERROR: $errorMessage" } catch { }
+    try { Send-Notification -Subject "Cloudflare updater error" -Body $errorMessage } catch { try { Write-Log "ERROR: email notification failed: $($_.Exception.Message)" } catch { } }
     exit 1
 }
 
@@ -91,6 +110,11 @@ foreach ($property in @('ZoneName', 'RecordNames', 'IpCheckUrl', 'StatePath', 'L
 }
 if ([int]$script:Config.IisRestartTimeoutSeconds -lt 1) {
     throw 'IisRestartTimeoutSeconds must be at least 1.'
+}
+if ([bool]$script:Config.EmailNotifications) {
+    foreach ($property in @('SmtpServer', 'SmtpPort', 'SmtpUsername', 'EmailFrom', 'EmailTo')) {
+        if ([string]::IsNullOrWhiteSpace([string]$script:Config.$property)) { throw "EmailNotifications is enabled but $property is missing." }
+    }
 }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -157,3 +181,7 @@ $result = [ordered]@{ LastKnownIp = $currentIp; LastCloudflareIp = $currentIp; L
 $stateDirectory = Split-Path -Parent $script:Config.StatePath
 if ($stateDirectory -and -not (Test-Path $stateDirectory)) { New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null }
 $result | ConvertTo-Json | Set-Content -Path $script:Config.StatePath -Encoding UTF8
+
+if ($changed) {
+    Send-Notification -Subject "Cloudflare DNS updated to $currentIp" -Body "Cloudflare DNS records were updated to $currentIp and configured IIS services were restarted and verified as running.`n`nSee the updater log for details."
+}

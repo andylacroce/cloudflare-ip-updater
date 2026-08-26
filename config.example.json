@@ -10,6 +10,13 @@
   "LogPath": "logs\\updater.log",
   "RestartIis": true,
   "IisRestartTimeoutSeconds": 30,
+  "EmailNotifications": false,
+  "SmtpServer": "smtp.example.com",
+  "SmtpPort": 587,
+  "SmtpUsername": "you@example.com",
+  "SmtpPassword": "",
+  "EmailFrom": "you@example.com",
+  "EmailTo": "you@example.com",
   "IisServices": [
     "W3SVC"
   ]
